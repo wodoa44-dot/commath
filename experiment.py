@@ -25,9 +25,10 @@ def main():
     for name, features in FEATURE_SETS.items():
         predictions = {threshold: [] for threshold in THRESHOLDS}
         answers = []
-        # Start with January-March. Each subsequent quarter is predicted once.
-        for start, end in (("2021-04", "2021-07"), ("2021-07", "2021-10"),
-                           ("2021-10", "2022-01")):
+        # June contains the first positive labels. Validate July onward, month by month.
+        for month in range(7, 13):
+            start = f"2021-{month:02d}"
+            end = f"2021-{month + 1:02d}" if month < 12 else "2022-01"
             past = [i for i, row in enumerate(rows) if row[0] < start]
             future = [i for i, row in enumerate(rows) if start <= row[0] < end]
             model = training([rows[i] for i in past], [labels[i] for i in past], features)
