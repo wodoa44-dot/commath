@@ -1,51 +1,60 @@
+import math
+from statistics import mean, pvariance
 import os
 import sys
 import argparse
 import logging
 
-def training(instances, labels):
-    pass
+# Indices follow the starter CSV layout (date occupies index zero).
+FEATURE_SETS = {
+    "power": (7,),
+    "weather": (1, 4),
+    "combined": (1, 4, 7),
+    "all_numeric": tuple(range(1, 8)),
+}
 
-def predict(instance, parameters):
-    pass
+
+def training(instances, labels, features=FEATURE_SETS["combined"]):
+    parameters = {}
+    for label in (0, 1):
+        group = [row for row, target in zip(instances, labels) if target == label]
+        if not group:
+            raise ValueError("Training data must contain both classes")
+        distributions = []
+        for index in features:
+            values = [row[index] for row in group]
+            distributions.append((index, mean(values), max(pvariance(values), 1e-9)))
+        parameters[label] = (math.log(len(group) / len(labels)), distributions)
+    return parameters
+
+
+def predict(instance, parameters, threshold=0.5):
+    scores = []
+    for label in (0, 1):
+        score, distributions = parameters[label]
+        for index, center, variance in distributions:
+            score -= 0.5 * (math.log(2 * math.pi * variance)
+                            + (instance[index] - center) ** 2 / variance)
+        scores.append(score)
+    return int(scores[1] - scores[0] >= math.log(threshold / (1 - threshold)))
+
+
+def metrics(predictions, answers):
+    if not answers or len(predictions) != len(answers):
+        raise ValueError("Expected a prediction for each answer")
+    tp = sum(p == y == 1 for p, y in zip(predictions, answers))
+    fp = sum(p == 1 and y == 0 for p, y in zip(predictions, answers))
+    fn = sum(p == 0 and y == 1 for p, y in zip(predictions, answers))
+    tn = len(answers) - tp - fp - fn
+    return dict(accuracy=(tp + tn) / len(answers), precision=tp / max(1, tp + fp),
+                recall=tp / max(1, tp + fn), f1=2 * tp / max(1, 2 * tp + fp + fn),
+                tp=tp, fp=fp, fn=fn, tn=tn)
+
 
 def report(predictions, answers):
-    if len(predictions) != len(answers):
-        logging.error("The lengths of two arguments should be same")
-        sys.exit(1)
+    for name, value in metrics(predictions, answers).items():
+        logging.info("%s: %s", name, format(value, ".2%") if isinstance(value, float) else value)
 
-    # accuracy
-    correct = 0
-    for idx in range(len(predictions)):
-        if predictions[idx] == answers[idx]:
-            correct += 1
-    accuracy = round(correct / len(answers), 2) * 100
-
-    # precision
-    tp = 0
-    fp = 0
-    for idx in range(len(predictions)):
-        if predictions[idx] == 1:
-            if answers[idx] == 1:
-                tp += 1
-            else:
-                fp += 1
-    precision = round(tp / (tp + fp), 2) * 100
-
-    # recall
-    tp = 0
-    fn = 0
-    for idx in range(len(answers)):
-        if answers[idx] == 1:
-            if predictions[idx] == 1:
-                tp += 1
-            else:
-                fn += 1
-    recall = round(tp / (tp + fn), 2) * 100
-
-    logging.info("accuracy: {}%".format(accuracy))
-    logging.info("precision: {}%".format(precision))
-    logging.info("recall: {}%".format(recall))
 
 def load_raw_data(fname):
     instances = []
@@ -66,18 +75,18 @@ def load_raw_data(fname):
             labels.append(tmp[-1])
     return instances, labels
 
-def run(train_file, test_file):
+def run(train_file, test_file, features, threshold):
     # training phase
     instances, labels = load_raw_data(train_file)
     logging.debug("instances: {}".format(instances))
     logging.debug("labels: {}".format(labels))
-    parameters = training(instances, labels)
+    parameters = training(instances, labels, features)
 
     # testing phase
     instances, labels = load_raw_data(test_file)
     predictions = []
     for instance in instances:
-        result = predict(instance, parameters)
+        result = predict(instance, parameters, threshold)
 
         if result not in [0, 1]:
             logging.error("The result must be either 0 or 1")
@@ -94,7 +103,11 @@ def command_line_args():
     parser.add_argument("-u", "--testing", required=True, metavar="<file path to the testing dataset>", help="File path of the testing dataset", default="testing.csv")
     parser.add_argument("-l", "--log", help="Log level (DEBUG/INFO/WARNING/ERROR/CRITICAL)", type=str, default="INFO")
 
+    parser.add_argument("--features", choices=FEATURE_SETS, default="combined")
+    parser.add_argument("--threshold", type=float, default=0.5)
     args = parser.parse_args()
+    if not 0 < args.threshold < 1:
+        parser.error("--threshold must be strictly between 0 and 1")
     return args
 
 def main():
@@ -109,7 +122,7 @@ def main():
         logging.error("The testing dataset does not exist: {}".format(args.testing))
         sys.exit(1)
 
-    run(args.training, args.testing)
+    run(args.training, args.testing, FEATURE_SETS[args.features], args.threshold)
 
 if __name__ == "__main__":
     main()
