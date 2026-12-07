@@ -14,6 +14,18 @@ FEATURE_SETS = {
 }
 
 
+# Additional feature groups for individual ablation runs. The four original
+# FEATURE_SETS above still define the validation grid in experiment.py.
+CLI_FEATURE_SETS = {
+    **FEATURE_SETS,
+    "temperature": (1, 2, 3),
+    "humidity": (4, 5, 6),
+    "temperature_humidity": (1, 2, 3, 4, 5, 6),
+    "temperature_power": (1, 2, 3, 7),
+    "humidity_power": (4, 5, 6, 7),
+}
+
+
 def training(instances, labels, features=FEATURE_SETS["combined"]):
     parameters = {}
     for label in (0, 1):
@@ -103,7 +115,7 @@ def command_line_args():
     parser.add_argument("-u", "--testing", required=True, metavar="<file path to the testing dataset>", help="File path of the testing dataset", default="testing.csv")
     parser.add_argument("-l", "--log", help="Log level (DEBUG/INFO/WARNING/ERROR/CRITICAL)", type=str, default="INFO")
 
-    parser.add_argument("--features", choices=FEATURE_SETS, default="combined")
+    parser.add_argument("--features", choices=CLI_FEATURE_SETS, default="combined")
     parser.add_argument("--threshold", type=float, default=0.5)
     args = parser.parse_args()
     if not 0 < args.threshold < 1:
@@ -122,7 +134,7 @@ def main():
         logging.error("The testing dataset does not exist: {}".format(args.testing))
         sys.exit(1)
 
-    run(args.training, args.testing, FEATURE_SETS[args.features], args.threshold)
+    run(args.training, args.testing, CLI_FEATURE_SETS[args.features], args.threshold)
 
 if __name__ == "__main__":
     main()
