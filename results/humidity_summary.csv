@@ -1,0 +1,13 @@
+year,label,days,feature,mean,population_sd
+2021,0,325,avg_humidity,64.971,13.9345
+2021,0,325,max_humidity,82.6062,13.5315
+2021,0,325,min_humidity,46.4615,16.1859
+2021,1,40,avg_humidity,68.5802,6.3084
+2021,1,40,max_humidity,84.8,7.0043
+2021,1,40,min_humidity,51.225,7.4816
+2022,0,318,avg_humidity,62.653,13.7598
+2022,0,318,max_humidity,80.1509,12.4141
+2022,0,318,min_humidity,44.1289,16.2977
+2022,1,47,avg_humidity,75.2755,6.9736
+2022,1,47,max_humidity,89.766,5.1991
+2022,1,47,min_humidity,58.3191,10.7448
