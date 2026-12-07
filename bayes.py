@@ -1,5 +1,6 @@
 import math
 from statistics import mean, pvariance
+from typing import NamedTuple
 import os
 import sys
 import argparse
@@ -26,7 +27,15 @@ CLI_FEATURE_SETS = {
 }
 
 
-def training(instances, labels, features=FEATURE_SETS["combined"]):
+class UniformFeature(NamedTuple):
+    index: int
+    lower: float
+    upper: float
+
+
+def training(instances, labels, features=FEATURE_SETS["combined"], distribution="gaussian"):
+    if distribution not in ("gaussian", "uniform"):
+        raise ValueError("distribution must be gaussian or uniform")
     parameters = {}
     for label in (0, 1):
         group = [row for row, target in zip(instances, labels) if target == label]
@@ -35,7 +44,14 @@ def training(instances, labels, features=FEATURE_SETS["combined"]):
         distributions = []
         for index in features:
             values = [row[index] for row in group]
-            distributions.append((index, mean(values), max(pvariance(values), 1e-9)))
+            if distribution == "uniform":
+                lower, upper = min(values), max(values)
+                if lower == upper:
+                    lower -= 1e-9
+                    upper += 1e-9
+                distributions.append(UniformFeature(index, lower, upper))
+            else:
+                distributions.append((index, mean(values), max(pvariance(values), 1e-9)))
         parameters[label] = (math.log(len(group) / len(labels)), distributions)
     return parameters
 
@@ -44,10 +60,20 @@ def predict(instance, parameters, threshold=0.5):
     scores = []
     for label in (0, 1):
         score, distributions = parameters[label]
-        for index, center, variance in distributions:
+        for feature in distributions:
+            if isinstance(feature, UniformFeature):
+                if not feature.lower <= instance[feature.index] <= feature.upper:
+                    score = -math.inf
+                    break
+                score -= math.log(feature.upper - feature.lower)
+                continue
+            index, center, variance = feature
             score -= 0.5 * (math.log(2 * math.pi * variance)
                             + (instance[index] - center) ** 2 / variance)
         scores.append(score)
+    # Both supports missed the observation: use the empirical class priors.
+    if scores == [-math.inf, -math.inf]:
+        scores = [parameters[label][0] for label in (0, 1)]
     return int(scores[1] - scores[0] >= math.log(threshold / (1 - threshold)))
 
 
@@ -87,12 +113,12 @@ def load_raw_data(fname):
             labels.append(tmp[-1])
     return instances, labels
 
-def run(train_file, test_file, features, threshold):
+def run(train_file, test_file, features, threshold, distribution="gaussian"):
     # training phase
     instances, labels = load_raw_data(train_file)
     logging.debug("instances: {}".format(instances))
     logging.debug("labels: {}".format(labels))
-    parameters = training(instances, labels, features)
+    parameters = training(instances, labels, features, distribution)
 
     # testing phase
     instances, labels = load_raw_data(test_file)
@@ -115,6 +141,7 @@ def command_line_args():
     parser.add_argument("-u", "--testing", required=True, metavar="<file path to the testing dataset>", help="File path of the testing dataset", default="testing.csv")
     parser.add_argument("-l", "--log", help="Log level (DEBUG/INFO/WARNING/ERROR/CRITICAL)", type=str, default="INFO")
 
+    parser.add_argument("--distribution", choices=("gaussian", "uniform"), default="gaussian")
     parser.add_argument("--features", choices=CLI_FEATURE_SETS, default="combined")
     parser.add_argument("--threshold", type=float, default=0.5)
     args = parser.parse_args()
@@ -134,7 +161,7 @@ def main():
         logging.error("The testing dataset does not exist: {}".format(args.testing))
         sys.exit(1)
 
-    run(args.training, args.testing, CLI_FEATURE_SETS[args.features], args.threshold)
+    run(args.training, args.testing, CLI_FEATURE_SETS[args.features], args.threshold, args.distribution)
 
 if __name__ == "__main__":
     main()

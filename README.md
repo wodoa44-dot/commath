@@ -181,6 +181,41 @@ $t=0.8$이면 $\ln(0.8/0.2)=\ln4\approx1.3863$이다. 따라서 `predict()`는 `
 
 모든 날을 정상으로 판정해도 정확도는 318/365 = 87.12%이지만 이상일 탐지 수는 0이다. 이 때문에 모델을 선택할 때 F1을 사용했다. 검증 F1 53.97%는 2021년 하반기 월별 예측에서, 테스트 F1 79.59%는 2021년 전체로 다시 학습한 뒤 2022년 예측에서 얻었다. 학습량과 평가 기간이 모두 달라 두 값의 차이를 한 가지 원인으로 해석하기 어렵다.
 
+## 가우시안·균등분포 비교
+
+두 모델 모두 학습 표본 수로 클래스 사전확률을 구한다. 가우시안은 특징별 평균과 분산을 학습한다. 균등분포는 각 클래스·특징의 학습 최솟값 a와 최댓값 b를 학습해 닫힌 구간 [a, b] 안의 밀도를 1/(b−a), 밖의 밀도를 0으로 둔다. a=b이면 양 끝을 각각 10⁻⁹만큼 넓힌다. 어느 한 특징이라도 구간을 벗어나면 해당 클래스의 우도가 0이다. 두 클래스 우도가 모두 0이면 사전확률을 사용하는 예외 규칙을 적용한다. 이 데이터에서 이상 사전확률은 40/365로 임계값 0.8보다 낮아 이 경우 정상으로 판정한다.
+
+```bash
+python bayes.py -t training.csv -u testing.csv --features temperature_power --distribution uniform --threshold 0.8
+python bayes.py -t training.csv -u testing.csv --features temperature_power --distribution gaussian --threshold 0.8
+python compare_distributions.py
+```
+
+2021년 전체로 학습하고 2022년 365일을 평가한 결과다. 18개 설정 모두 임계값을 0.8로 고정했다. 기존 2021년 자동 선택 실험은 가우시안 후보 40개를 비교한다. 아래 표는 추가 테스트 비교이며, 균등분포에 대해 별도로 임계값을 최적화하지 않았다.
+
+| 특징 옵션 | 분포 | 정확도 | 정밀도 | 재현율 | F1 |
+|---|---|---:|---:|---:|---:|
+| power | gaussian | 86.30% | 20.00% | 2.13% | 3.85% |
+| power | uniform | 86.58% | 0.00% | 0.00% | 0.00% |
+| weather | gaussian | 88.77% | 100.00% | 12.77% | 22.64% |
+| weather | uniform | 87.12% | 0.00% | 0.00% | 0.00% |
+| combined | gaussian | 91.23% | 89.47% | 36.17% | 51.52% |
+| combined | uniform | 87.12% | 0.00% | 0.00% | 0.00% |
+| all_numeric | gaussian | 94.52% | 76.47% | 82.98% | 79.59% |
+| all_numeric | uniform | 94.79% | 91.18% | 65.96% | 76.54% |
+| temperature | gaussian | 93.15% | 67.19% | 91.49% | 77.48% |
+| temperature | uniform | 96.16% | 80.00% | 93.62% | 86.27% |
+| humidity | gaussian | 87.12% | 0.00% | 0.00% | 0.00% |
+| humidity | uniform | 87.12% | 0.00% | 0.00% | 0.00% |
+| temperature_humidity | gaussian | 94.79% | 76.92% | 85.11% | 80.81% |
+| temperature_humidity | uniform | 93.15% | 77.50% | 65.96% | 71.26% |
+| temperature_power | gaussian | 93.70% | 70.00% | 89.36% | 78.50% |
+| temperature_power | uniform | 98.08% | 91.67% | 93.62% | 92.63% |
+| humidity_power | gaussian | 87.67% | 75.00% | 6.38% | 11.76% |
+| humidity_power | uniform | 87.12% | 0.00% | 0.00% | 0.00% |
+
+균등분포의 기온+전력 조합은 이상일 47일 중 44일을 탐지하고 오탐 4건을 기록했다. 전체 7개 특징에서는 균등분포의 정밀도가 높고 가우시안의 재현율과 F1이 높았다. [전체 지표와 혼동행렬 건수](results/distribution_comparison.csv)
+
 ## 역할 분담
 
 | 담당 | 예상 업무 비중 | 책임 범위 |
