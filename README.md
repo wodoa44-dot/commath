@@ -216,6 +216,10 @@ python compare_distributions.py
 
 균등분포의 기온+전력 조합은 이상일 47일 중 44일을 탐지하고 오탐 4건을 기록했다. 전체 7개 특징에서는 균등분포의 정밀도가 높고 가우시안의 재현율과 F1이 높았다. [전체 지표와 혼동행렬 건수](results/distribution_comparison.csv)
 
+## 분포별 임계값 실험
+
+`python threshold_study.py`로 두 분포와 9개 특징 조합에 임계값 10개를 적용한다. [전체 결과표·그래프 4개](results/threshold_study/README.md)에서 원래의 가우시안 검증, 임계값 0.8 비교, 추가 임계값 결과를 함께 확인할 수 있다.
+
 ## 역할 분담
 
 | 담당 | 예상 업무 비중 | 책임 범위 |
