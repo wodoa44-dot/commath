@@ -18,9 +18,27 @@ style: |
 2022년 6월 21일의 전력값은 **209.68**이었다.  
 2021년 정상일의 전력 평균은 **206.43**이었지만, 이날의 실제 레이블은 **이상**이었다.
 
-장재민 · 모델 구현 및 통합　｜　윤동규 · 실험 설계 및 성능 분석
+| 담당 | 맡은 작업 |
+|---|---|
+| 장재민 | 학습·예측 함수 구현, 확률 계산 설명, 최종 실행 확인 |
+| 윤동규 | 특징 조합 설계, 월별 검증, 임계값별 성능과 오탐·미탐 분석 |
 
 [프로젝트 README](https://github.com/wodoa44-dot/commath/blob/463f3ff4afb4b06797813d4b37b68fb2a749c410/README.md) · [6월 21일 관측값이 담긴 testing.csv](https://github.com/wodoa44-dot/commath/blob/463f3ff4afb4b06797813d4b37b68fb2a749c410/testing.csv)
+
+---
+
+## 전력과 날씨 중 어떤 정보가 이상일을 구분할까?
+
+| 첫 실험의 입력 | 비교 목적 |
+|---|---|
+| 전력만 | 전력값 하나로 찾아낼 수 있는 이상일 확인 |
+| 평균 기온·평균 습도 | 날씨만으로 얻는 탐지 성능 측정 |
+| 평균 기온·평균 습도 + 전력 | 같은 날씨 입력에 전력을 더한 효과 비교 |
+| 전체 7개 | 최고·최저 기온과 습도까지 포함한 효과 비교 |
+
+추가 실험에서는 기온만, 습도만, 기온+전력 등으로 나눠 **총 9개 조합**을 비교했다. 기온과 습도는 각각 평균·최고·최저 세 값으로 구성된다.
+
+[README · 특징 선택 근거](https://github.com/wodoa44-dot/commath/blob/463f3ff4afb4b06797813d4b37b68fb2a749c410/README.md#특징-선택과-임계값-실험) · [bayes.py · 특징 조합 정의](https://github.com/wodoa44-dot/commath/blob/463f3ff4afb4b06797813d4b37b68fb2a749c410/bayes.py#L9)
 
 ---
 
@@ -44,6 +62,8 @@ style: |
 |---|---|---|
 | 특징별 학습값 | 평균과 분산 | 최솟값과 최댓값 |
 | 새 관측값의 밀도 | 평균에서 멀어질수록 감소 | 학습 구간 안에서는 일정, 밖에서는 0 |
+
+균등분포에서 두 클래스의 우도가 모두 0이면 사전확률로 판정한다.
 
 두 모델은 클래스 안에서 특징이 독립이라고 가정한다. 클래스 점수는 **로그 사전확률 + 각 특징의 로그밀도 합**이다.
 
@@ -87,7 +107,28 @@ style: |
 
 ---
 
-## 후보를 180개로 넓히고 검증 F1으로 자동 선택했다
+## 2022년에는 균등분포·기온+전력이 더 많은 이상일을 찾았다
+
+**2021년 검증에서 고른 설정으로 2022년 365일을 예측한 결과**
+
+| 설정 | 정확도 | 정밀도 | 재현율 | F1 |
+|---|---:|---:|---:|---:|
+| 가우시안 · 기온+습도 · 0.9 | 93.97% | 77.78% | 74.47% | 76.09% |
+| 균등분포 · 기온+전력 · 0.05 | 97.26% | 86.27% | 93.62% | 89.80% |
+
+실제 이상 47일 중 탐지는 **35일 → 44일**, 정상 318일에서 오탐은 **10일 → 7일**이었다. 두 설정은 분포·특징·임계값이 함께 달라 이 차이는 설정 전체의 결과로 해석한다.
+
+균등분포·기온+전력 설정 재현 명령
+
+```bash
+python bayes.py -t training.csv -u testing.csv --features temperature_power --distribution uniform --threshold 0.05
+```
+
+[테스트 180행](https://github.com/wodoa44-dot/commath/blob/463f3ff4afb4b06797813d4b37b68fb2a749c410/results/threshold_study/test.csv) · [네 지표의 그래프와 표](https://github.com/wodoa44-dot/commath/blob/463f3ff4afb4b06797813d4b37b68fb2a749c410/results/threshold_study/README.md) · [평가 지표 계산 코드](https://github.com/wodoa44-dot/commath/blob/463f3ff4afb4b06797813d4b37b68fb2a749c410/bayes.py#L80)
+
+---
+
+## 다음 실험에서도 코드가 설정을 자동으로 고른다
 
 **분포 2개 × 특징 조합 9개 × 임계값 10개**  
 2021년 검증 F1을 먼저 비교하고, 동률이면 정밀도를 비교한다.
@@ -104,23 +145,6 @@ best = max(validation, key=lambda r: (r["f1"], r["precision"]))
 전체 후보 중 **검증** 1위는 가우시안이었다. 두 분포의 대표 설정을 다음 해에 적용했을 때는 균등분포가 더 높은 F1을 기록했다.
 
 [README · 분포별 임계값 실험](https://github.com/wodoa44-dot/commath/blob/463f3ff4afb4b06797813d4b37b68fb2a749c410/README.md#분포별-임계값-실험) · [threshold_study.py · 선택 코드](https://github.com/wodoa44-dot/commath/blob/463f3ff4afb4b06797813d4b37b68fb2a749c410/threshold_study.py#L73) · [검증 180행](https://github.com/wodoa44-dot/commath/blob/463f3ff4afb4b06797813d4b37b68fb2a749c410/results/threshold_study/validation.csv)
-
----
-
-## 2022년에는 균등분포·기온+전력이 더 많은 이상일을 찾았다
-
-**각 분포에서 2021년 검증으로 고른 설정을 그대로 적용한 결과**
-
-| 설정 | 정확도 | 정밀도 | 재현율 | F1 |
-|---|---:|---:|---:|---:|
-| 가우시안 · 기온+습도 · 0.9 | 93.97% | 77.78% | 74.47% | 76.09% |
-| 균등분포 · 기온+전력 · 0.05 | 97.26% | 86.27% | 93.62% | 89.80% |
-
-실제 이상 47일 중 탐지는 **35일 → 44일**, 정상 318일에서 오탐은 **10일 → 7일**이었다. 두 설정은 분포·특징·임계값이 함께 달라 이 차이는 설정 전체의 결과로 해석한다.
-
-균등분포는 관측값이 두 클래스의 학습 범위를 모두 벗어나면 사전확률로 판정한다. 새로운 기간에 적용할 때는 이 예외 규칙과 임계값을 함께 고려해야 한다.
-
-[테스트 180행](https://github.com/wodoa44-dot/commath/blob/463f3ff4afb4b06797813d4b37b68fb2a749c410/results/threshold_study/test.csv) · [네 지표의 그래프와 표](https://github.com/wodoa44-dot/commath/blob/463f3ff4afb4b06797813d4b37b68fb2a749c410/results/threshold_study/README.md) · [평가 지표 계산 코드](https://github.com/wodoa44-dot/commath/blob/463f3ff4afb4b06797813d4b37b68fb2a749c410/bayes.py#L80)
 
 ---
 
